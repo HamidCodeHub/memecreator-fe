@@ -2267,3 +2267,346 @@ a.account-link:hover {
   align-items: center;
   gap: 4px;
 }
+
+/* ---------- phone header and menu (720px and narrower; PHONE_QUERY in PhoneMenu.tsx) ---------- */
+
+.phone-header {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .site-header-inner {
+    display: none;
+  }
+
+  .phone-header {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding: 8px 12px;
+  }
+
+  /* the 960px rule moves .header-brand to the desktop header's third column; here it is the middle one */
+  .phone-header .header-brand {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+}
+
+.logo-phone {
+  height: 28px;
+}
+
+@media (max-width: 360px) {
+  .logo-phone {
+    height: 22px;
+  }
+}
+
+.phone-menu-button {
+  width: 44px;
+  height: 44px;
+}
+
+.phone-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.phone-avatar .avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.phone-avatar[aria-current='page'] .avatar {
+  outline: 3px solid var(--marker);
+  outline-offset: 2px;
+}
+
+.phone-menu {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: min(340px, 88vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 0 20px 20px 0;
+  box-shadow: 8px 0 32px rgb(0 0 0 / 20%);
+}
+
+.phone-menu[open] {
+  animation: phone-menu-in 0.2s ease-out;
+}
+
+.phone-menu::backdrop {
+  background: rgb(27 31 42 / 55%);
+}
+
+@keyframes phone-menu-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* the page behind doesn't scroll while the menu is open */
+html:has(.phone-menu[open]) {
+  overflow: hidden;
+}
+
+.phone-menu-panel {
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.phone-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+}
+
+.phone-menu-top .icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+.logo-menu {
+  height: 24px;
+}
+
+.phone-menu-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--fog);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.phone-menu-account .avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.phone-menu-account-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.phone-menu-account-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-menu-account-plan {
+  font-size: var(--step--1);
+  color: var(--slate);
+}
+
+.phone-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phone-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.phone-menu-link > span {
+  flex: 1;
+}
+
+.phone-menu-link:hover,
+.phone-menu-account:hover {
+  background: var(--hover);
+}
+
+.phone-menu-link[aria-current='page'] {
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+.phone-menu-chevron {
+  flex: none;
+  color: var(--slate);
+}
+
+.phone-menu-link[aria-current='page'] .phone-menu-chevron {
+  color: var(--on-marker);
+}
+
+.phone-menu-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.phone-menu-label {
+  margin: 0 0 4px;
+  padding: 0 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.phone-menu-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 12px;
+  font-weight: 700;
+}
+
+.segmented {
+  display: flex;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.segmented button {
+  min-width: 52px;
+  min-height: 40px;
+  border: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 0.15s ease-out;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--marker);
+  border-color: var(--marker);
+}
+
+.switch[aria-checked='true'] .switch-thumb {
+  background: var(--on-marker);
+  transform: translateX(24px);
+}
+
+.phone-menu-end {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.phone-menu-signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  border: 2px solid var(--on-marker);
+  border-radius: 14px;
+  background: var(--marker);
+  color: var(--on-marker);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.phone-menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.phone-menu .social a {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.phone-menu-legal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: var(--step--1);
+}
+
+.phone-menu-legal a {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-menu[open] {
+    animation: none;
+  }
+
+  .switch-thumb {
+    transition: none;
+  }
+}

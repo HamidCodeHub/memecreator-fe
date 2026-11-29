@@ -1,31 +1,66 @@
-import { Languages, Moon, Sun } from 'lucide-react'
+import { Languages, Menu, Moon, Sun } from 'lucide-react'
+import { useCallback, useState } from 'react'
 import type { User } from './api'
+import { Avatar } from './Avatar'
 import { LANGUAGES, useI18n, type Lang } from './i18n'
 import { Logo } from './Logo'
+import { PhoneMenu } from './PhoneMenu'
 import { followLink } from './router'
 import { useTheme } from './theme'
-
-export function Avatar({ user, size = 32 }: { user: User; size?: number }) {
-  return user.picture ? (
-    <img className="avatar" src={user.picture} alt="" referrerPolicy="no-referrer" width={size} height={size} />
-  ) : (
-    <span className="avatar avatar-initial" aria-hidden="true" style={{ width: size, height: size }}>
-      {(user.name ?? user.email ?? '?').charAt(0).toUpperCase()}
-    </span>
-  )
-}
 
 /**
  * The bar on top of every page. Left: the account (name → profile) and Sign out, or Sign in. Middle: the site name
  * (home). Right: the pages, with Contact us as a button, dark mode and the language.
+ * On phones (see PHONE_QUERY) it is one short row instead: the menu button, the logo in the middle and the profile
+ * picture; everything else is in the menu (PhoneMenu).
  */
 export function SiteHeader({ user, path, onSignOut }: { user: User | null; path: string; onSignOut: () => void }) {
   const canUse = !!user?.termsAccepted
   const [theme, toggleTheme] = useTheme()
   const { t, lang, setLang } = useI18n()
   const current = (p: string) => (path === p ? 'page' : undefined)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
   return (
     <header className="site-header">
+      <div className="phone-header">
+        <button
+          type="button"
+          className="icon-button phone-menu-button"
+          aria-label={t.header.openMenu}
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          aria-controls="site-menu"
+          onClick={() => setMenuOpen(true)}
+        >
+          <Menu size={26} aria-hidden="true" />
+        </button>
+        <a href="/" className="header-brand" onClick={followLink} aria-label={t.header.home}>
+          <Logo className="logo-phone" />
+        </a>
+        {user && canUse ? (
+          <a
+            href="/profile"
+            onClick={followLink}
+            className="phone-avatar"
+            aria-label={t.header.yourProfile}
+            aria-current={current('/profile')}
+          >
+            <Avatar user={user} size={36} />
+          </a>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+      </div>
+      <PhoneMenu
+        open={menuOpen}
+        onClose={closeMenu}
+        user={user}
+        path={path}
+        onSignOut={onSignOut}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
       <div className="site-header-inner">
         <div className="header-account">
           {user ? (

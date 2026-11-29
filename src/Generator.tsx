@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError, makeMemes, makePhotoMemes, type MemeSet, type TemplateCard } from './api'
+import {
+  ApiError,
+  fetchRequestedSet,
+  makeMemes,
+  makePhotoMemes,
+  newRequestId,
+  type MemeSet,
+  type TemplateCard,
+} from './api'
 import { CaptionFrame } from './CaptionFrame'
 import { MemeCard, memeFileName } from './MemeCard'
 import { PhotoAttach, PhotoPreview, photoProblem } from './PhotoAttach'
@@ -25,6 +33,59 @@ type State =
   | { kind: 'loading'; topic: string }
   | { kind: 'done'; set: MemeSet }
   | { kind: 'error'; message: string }
+
+/**
+ * The set being made, kept in sessionStorage: a phone that switches apps while the memes are made often loses the
+ * answer (the page is suspended, or reloaded when it comes back), but the set is made and counted all the same.
+ * With the id the page asks the server for that set instead of the person spending another prompt.
+ */
+type Pending = { id: string; topic: string; startedAt: number }
+
+const PENDING_KEY = 'mfl.pendingSet'
+/** The server forgets requests after 30 minutes */
+const PENDING_MAX_AGE = 25 * 60_000
+/** Just after sending, the server may not have the request yet: a "don't know it" is asked again */
+const PENDING_YOUNG = 15_000
+
+function savePending(p: Pending | null) {
+  try {
+    if (p) sessionStorage.setItem(PENDING_KEY, JSON.stringify(p))
+    else sessionStorage.removeItem(PENDING_KEY)
+  } catch {
+    /* storage off: only the retry within the page works */
+  }
+}
+
+function loadPending(): Pending | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as Pending | null
+    if (p && typeof p.id === 'string' && typeof p.startedAt === 'number') {
+      if (Date.now() - p.startedAt < PENDING_MAX_AGE) return p
+      sessionStorage.removeItem(PENDING_KEY)
+    }
+  } catch {
+    /* nothing usable */
+  }
+  return null
+}
+
+/** The connection dropped before the answer came (the phone switched apps, the tunnel gave up): the set may be made */
+const answerLost = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 520)
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Resolves when the page is on screen (requests from a hidden page on a phone are often cut off) */
+function whenVisible(): Promise<void> {
+  if (document.visibilityState === 'visible') return Promise.resolve()
+  return new Promise((resolve) => {
+    const on = () => {
+      if (document.visibilityState !== 'visible') return
+      document.removeEventListener('visibilitychange', on)
+      resolve()
+    }
+    document.addEventListener('visibilitychange', on)
+  })
+}
 
 function errorMessage(e: unknown, t: Messages, lang: Lang, photo: boolean): string {
   if (e instanceof ApiError) {
@@ -72,33 +133,132 @@ export function Generator({
   const loading = state.kind === 'loading'
   const trimmed = topic.trim()
 
+  /** id of the set this page is waiting for; null when none (or after leaving the page) */
+  const activeRef = useRef<string | null>(null)
+  /** a POST from this page is still waiting for its answer */
+  const postingRef = useRef(false)
+  /** id of the set being asked for with fetchRequestedSet (one loop at a time) */
+  const recoveringRef = useRef<string | null>(null)
+
+  function finish(id: string, set: MemeSet) {
+    if (activeRef.current !== id) return
+    activeRef.current = null
+    savePending(null)
+    setState({ kind: 'done', set })
+    planChanged()
+    requestAnimationFrame(() => resultsRef.current?.focus())
+  }
+
+  function fail(id: string, err: unknown, wasPhoto: boolean) {
+    if (activeRef.current !== id) return
+    activeRef.current = null
+    savePending(null)
+    if (err instanceof ApiError && err.code === 'DAILY_LIMIT') {
+      setState({ kind: 'idle' })
+      planChanged()
+      return
+    }
+    if (err instanceof ApiError && err.status === 401) {
+      onSignedOut()
+      return
+    }
+    if (err instanceof ApiError && err.code === 'TERMS_NOT_ACCEPTED') {
+      setState({ kind: 'idle' })
+      onTermsNeeded()
+      return
+    }
+    setState({ kind: 'error', message: errorMessage(err, t, lang, wasPhoto) })
+  }
+  // loops started in an earlier render use the current texts and callbacks
+  const failRef = useRef(fail)
+  failRef.current = fail
+
+  /** Gets the set by its id from the server (without making a new one), while the page is on screen. */
+  async function recover(p: Pending) {
+    if (recoveringRef.current === p.id) return
+    recoveringRef.current = p.id
+    try {
+      let offline = 0
+      while (activeRef.current === p.id) {
+        await whenVisible()
+        if (activeRef.current !== p.id) return
+        let found: MemeSet | 'running' | null
+        try {
+          found = await fetchRequestedSet(p.id) // waits up to 20 s on the server while the set is being made
+        } catch (err) {
+          if (answerLost(err) && ++offline < 20) {
+            await sleep(3000)
+            continue
+          }
+          failRef.current(p.id, err, false)
+          return
+        }
+        offline = 0
+        if (found === 'running') continue
+        if (found) {
+          finish(p.id, found)
+          return
+        }
+        // The server doesn't know the request
+        if (postingRef.current) return // this page's POST is still out: its answer will come
+        if (Date.now() - p.startedAt < PENDING_YOUNG) {
+          await sleep(3000) // it may not have arrived yet
+          continue
+        }
+        failRef.current(p.id, undefined, false) // never made, so not counted
+        return
+      }
+    } finally {
+      if (recoveringRef.current === p.id) recoveringRef.current = null
+    }
+  }
+  const recoverRef = useRef(recover)
+  recoverRef.current = recover
+
+  useEffect(() => {
+    // Back on a page that was reloaded (or left) while a set was being made: get that set
+    const p = loadPending()
+    if (p) {
+      activeRef.current = p.id
+      setState({ kind: 'loading', topic: p.topic })
+      void recoverRef.current(p)
+    }
+    // Back from another app while waiting: the answer may never come through the suspended request
+    const onVisible = () => {
+      const id = activeRef.current
+      const pending = loadPending()
+      if (document.visibilityState === 'visible' && id && pending?.id === id) void recoverRef.current(pending)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      activeRef.current = null // the set stays pending in storage and is shown next time
+    }
+  }, [])
+
   async function submit(e?: FormEvent) {
     e?.preventDefault()
     if ((!trimmed && !photo) || loading || outOfPrompts) return
+    const pending: Pending = { id: newRequestId(), topic: trimmed, startedAt: Date.now() }
+    const wasPhoto = photo !== null
+    activeRef.current = pending.id
+    savePending(pending)
     setState({ kind: 'loading', topic: trimmed })
+    postingRef.current = true
     try {
       const set = photo
-        ? await makePhotoMemes(photo, trimmed, language)
-        : await makeMemes(trimmed, language, template?.id ?? null)
-      setState({ kind: 'done', set })
-      planChanged()
-      requestAnimationFrame(() => resultsRef.current?.focus())
+        ? await makePhotoMemes(photo, trimmed, language, pending.id)
+        : await makeMemes(trimmed, language, template?.id ?? null, pending.id)
+      finish(pending.id, set)
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'DAILY_LIMIT') {
-        setState({ kind: 'idle' })
-        planChanged()
+      postingRef.current = false
+      if (answerLost(err)) {
+        void recover(pending) // the set may be made and counted: get it instead of losing the prompt
         return
       }
-      if (err instanceof ApiError && err.status === 401) {
-        onSignedOut()
-        return
-      }
-      if (err instanceof ApiError && err.code === 'TERMS_NOT_ACCEPTED') {
-        setState({ kind: 'idle' })
-        onTermsNeeded()
-        return
-      }
-      setState({ kind: 'error', message: errorMessage(err, t, lang, photo !== null) })
+      fail(pending.id, err, wasPhoto)
+    } finally {
+      postingRef.current = false
     }
   }
 

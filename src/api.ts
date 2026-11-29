@@ -152,16 +152,48 @@ export const fetchPlan = () => request<PlanInfo>('/api/web/plan')
 export const PLAN_CHANGED = 'memecreator:plan-changed'
 
 /** @param template a template id: all memes use it; null lets the AI pick the templates */
-export const makeMemes = (topic: string, language: string, template: string | null = null) =>
-  request<MemeSet>('/api/web/memes', { method: 'POST', body: JSON.stringify({ topic, language, template }) })
+/** Header with the page's id for one meme-set request: sent again, the server gives back the same set. */
+const REQUEST_HEADER = 'X-Meme-Request'
+
+const requestHeaders = (requestId?: string): HeadersInit | undefined =>
+  requestId ? { [REQUEST_HEADER]: requestId } : undefined
+
+/** A new id for one meme-set request. */
+export function newRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID() // https and localhost only
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export const makeMemes = (topic: string, language: string, template: string | null = null, requestId?: string) =>
+  request<MemeSet>('/api/web/memes', {
+    method: 'POST',
+    body: JSON.stringify({ topic, language, template }),
+    headers: requestHeaders(requestId),
+  })
+
+/**
+ * The set a request with this id made, for a page that lost the answer (a phone that switched apps, a reloaded
+ * tab). Never makes or counts a set. 'running' while it's still being made (the server waits up to 20 s first);
+ * null when the server doesn't know the request: it never arrived, failed (not counted) or is too old.
+ */
+export async function fetchRequestedSet(requestId: string): Promise<MemeSet | 'running' | null> {
+  try {
+    const r = await request<MemeSet | { status: 'RUNNING' }>(`/api/web/memes/requests/${encodeURIComponent(requestId)}`)
+    return 'memes' in r ? r : 'running'
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
 
 /** Memes from the user's own photo; without a topic the AI decides what's funny about it. */
-export function makePhotoMemes(photo: File, topic: string, language: string) {
+export function makePhotoMemes(photo: File, topic: string, language: string, requestId?: string) {
   const form = new FormData()
   form.append('image', photo)
   if (topic) form.append('topic', topic)
   form.append('language', language)
-  return request<MemeSet>('/api/web/photo-memes', { method: 'POST', body: form })
+  return request<MemeSet>('/api/web/photo-memes', { method: 'POST', body: form, headers: requestHeaders(requestId) })
 }
 
 export const signOut = () => request<void>('/api/web/logout', { method: 'POST' })

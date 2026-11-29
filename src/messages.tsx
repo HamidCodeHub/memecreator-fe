@@ -55,6 +55,11 @@ export const en = {
     toLight: 'Switch to light mode',
     toDark: 'Switch to dark mode',
     language: 'Language',
+    menu: 'Menu',
+    openMenu: 'Open menu',
+    closeMenu: 'Close menu',
+    settings: 'Settings',
+    favorites: 'Favorites',
   },
   footer: {
     tagline: 'Type anything, get six memes.',
@@ -395,6 +400,11 @@ export const it: Messages = {
     toLight: 'Passa al tema chiaro',
     toDark: 'Passa al tema scuro',
     language: 'Lingua',
+    menu: 'Menu',
+    openMenu: 'Apri il menu',
+    closeMenu: 'Chiudi il menu',
+    settings: 'Impostazioni',
+    favorites: 'Preferiti',
   },
   footer: {
     tagline: 'Scrivi qualsiasi cosa, ricevi sei meme.',

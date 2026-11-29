@@ -7,7 +7,7 @@ import { useI18n } from './i18n'
 import { MemeCard, memeFileName } from './MemeCard'
 import { usePlan } from './plan'
 import { followLink } from './router'
-import { Avatar } from './SiteHeader'
+import { Avatar } from './Avatar'
 
 export function Profile({
   user,
