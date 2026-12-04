@@ -1,21 +1,26 @@
-import { Languages, Menu, Moon, Sun } from 'lucide-react'
+import { Languages, LogIn, Menu, Moon, Sun, UserRound } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { User } from './api'
 import { Avatar } from './Avatar'
 import { LANGUAGES, useI18n, type Lang } from './i18n'
 import { Logo } from './Logo'
 import { PhoneMenu } from './PhoneMenu'
-import { followLink } from './router'
+import { PUBLIC_PAGES } from './site'
+import { appHref, followLink, signInLink } from './router'
 import { useTheme } from './theme'
 
 /**
- * The bar on top of every page. Left: the account (name → profile) and Sign out, or Sign in. Middle: the site name
- * (home). Right: the pages, with Contact us as a button, dark mode and the language.
+ * The bar on top of every page. Left: the account (name → profile) and Sign out. Middle: the site name, which leads
+ * to the public website's home page (memesforlaughs.com/, outside the app) for everyone. Right:
+ * the pages, Sign in (when signed out) and Contact us as buttons, dark mode and the language.
  * On phones (see PHONE_QUERY) it is one short row instead: the menu button, the logo in the middle and the profile
- * picture; everything else is in the menu (PhoneMenu).
+ * picture (or a Sign in button); everything else is in the menu (PhoneMenu).
+ * The public website (memecreator, templates/site/fragments.html) has the same bar: keep them alike.
  */
 export function SiteHeader({ user, path, onSignOut }: { user: User | null; path: string; onSignOut: () => void }) {
   const canUse = !!user?.termsAccepted
+  /** Signed out, the app's home page is the sign-in page: no Sign in buttons on top of it */
+  const offerSignIn = !user && path !== '/'
   const [theme, toggleTheme] = useTheme()
   const { t, lang, setLang } = useI18n()
   const current = (p: string) => (path === p ? 'page' : undefined)
@@ -35,12 +40,12 @@ export function SiteHeader({ user, path, onSignOut }: { user: User | null; path:
         >
           <Menu size={26} aria-hidden="true" />
         </button>
-        <a href="/" className="header-brand" onClick={followLink} aria-label={t.header.home}>
+        <a href={PUBLIC_PAGES[lang].home} className="header-brand" aria-label={t.header.home}>
           <Logo className="logo-phone" />
         </a>
         {user && canUse ? (
           <a
-            href="/profile"
+            href={appHref('/profile')}
             onClick={followLink}
             className="phone-avatar"
             aria-label={t.header.yourProfile}
@@ -48,8 +53,12 @@ export function SiteHeader({ user, path, onSignOut }: { user: User | null; path:
           >
             <Avatar user={user} size={36} />
           </a>
-        ) : (
+        ) : !offerSignIn ? (
           <span aria-hidden="true" />
+        ) : (
+          <a href={appHref('/')} onClick={signInLink} className="phone-signin" aria-label={t.header.signIn}>
+            <UserRound size={20} aria-hidden="true" />
+          </a>
         )}
       </div>
       <PhoneMenu
@@ -67,7 +76,7 @@ export function SiteHeader({ user, path, onSignOut }: { user: User | null; path:
             <>
               {canUse ? (
                 <a
-                  href="/profile"
+                  href={appHref('/profile')}
                   onClick={followLink}
                   aria-current={current('/profile')}
                   className="account-link"
@@ -86,31 +95,31 @@ export function SiteHeader({ user, path, onSignOut }: { user: User | null; path:
                 {t.header.signOut}
               </button>
             </>
-          ) : (
-            path !== '/' && (
-              <a href="/" onClick={followLink} className="quiet as-link">
-                {t.header.signIn}
-              </a>
-            )
-          )}
+          ) : null}
         </div>
 
-        <a href="/" className="header-brand" onClick={followLink} aria-label={t.header.home}>
+        <a href={PUBLIC_PAGES[lang].home} className="header-brand" aria-label={t.header.home}>
           <Logo className="logo-header" />
         </a>
 
         <nav className="site-nav" aria-label={t.header.mainNav}>
           {canUse && (
             <>
-              <a href="/" onClick={followLink} aria-current={current('/')} className="nav-link">
+              <a href={appHref('/')} onClick={followLink} aria-current={current('/')} className="nav-link">
                 {t.header.makeMemes}
               </a>
-              <a href="/templates" onClick={followLink} aria-current={current('/templates')} className="nav-link">
+              <a href={appHref('/templates')} onClick={followLink} aria-current={current('/templates')} className="nav-link">
                 {t.header.templates}
               </a>
             </>
           )}
-          <a href="/contact" onClick={followLink} aria-current={current('/contact')} className="contact-button">
+          {offerSignIn && (
+            <a href={appHref('/')} onClick={signInLink} className="signin-button">
+              <LogIn size={18} aria-hidden="true" />
+              {t.header.signIn}
+            </a>
+          )}
+          <a href={appHref('/contact')} onClick={followLink} aria-current={current('/contact')} className="contact-button">
             {t.header.contact}
           </a>
         </nav>

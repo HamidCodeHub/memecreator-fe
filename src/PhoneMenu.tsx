@@ -1,12 +1,12 @@
-import { ChevronRight, Heart, LayoutGrid, LogOut, Mail, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Heart, LayoutGrid, LogIn, LogOut, Mail, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, type MouseEvent } from 'react'
 import type { User } from './api'
 import { LANGUAGES, useI18n } from './i18n'
 import { Logo } from './Logo'
 import { usePlan } from './plan'
-import { navigate } from './router'
+import { appHref, appPath, goToSignIn, navigate } from './router'
 import { Avatar } from './Avatar'
-import { SOCIAL } from './site'
+import { PUBLIC_PAGES, SOCIAL } from './site'
 import type { Theme } from './theme'
 
 /** Matches the CSS: the phone header and this menu exist at this width and below. */
@@ -74,8 +74,9 @@ export function PhoneMenu({
   function go(e: MouseEvent<HTMLAnchorElement>) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    const href = e.currentTarget.getAttribute('href') ?? '/'
-    const [page, section] = href.split('#')
+    const url = new URL(e.currentTarget.href, window.location.href)
+    const page = appPath(url.pathname)
+    const section = url.hash.slice(1)
     onClose()
     navigate(page)
     if (section) {
@@ -87,6 +88,13 @@ export function PhoneMenu({
   function signOut() {
     onClose()
     onSignOut()
+  }
+
+  function signIn(e: MouseEvent<HTMLAnchorElement>) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onClose()
+    goToSignIn()
   }
 
   return (
@@ -102,7 +110,7 @@ export function PhoneMenu({
     >
       <div className="phone-menu-panel">
         <div className="phone-menu-top">
-          <a href="/" onClick={go} className="header-brand" aria-label={t.header.home}>
+          <a href={PUBLIC_PAGES[lang].home} className="header-brand" aria-label={t.header.home}>
             <Logo className="logo-menu" />
           </a>
           <button type="button" className="icon-button" aria-label={t.header.closeMenu} onClick={onClose}>
@@ -110,10 +118,17 @@ export function PhoneMenu({
           </button>
         </div>
 
+        {!user && path !== '/' && (
+          <a href={appHref('/')} onClick={signIn} className="phone-menu-signin">
+            <LogIn size={20} aria-hidden="true" />
+            {t.header.signIn}
+          </a>
+        )}
+
         {user &&
           (canUse ? (
             <a
-              href="/profile"
+              href={appHref('/profile')}
               onClick={go}
               className="phone-menu-account"
               aria-current={path === '/profile' ? 'page' : undefined}
@@ -137,7 +152,7 @@ export function PhoneMenu({
             {items.map(({ href, label, icon: Icon }) => (
               <li key={href}>
                 <a
-                  href={href}
+                  href={appHref(href)}
                   onClick={go}
                   className="phone-menu-link"
                   aria-current={href === path ? 'page' : undefined}
@@ -188,15 +203,11 @@ export function PhoneMenu({
         </section>
 
         <div className="phone-menu-end">
-          {user ? (
+          {user && (
             <button type="button" className="phone-menu-link phone-menu-signout" onClick={signOut}>
               <LogOut size={22} aria-hidden="true" />
               <span>{t.header.signOut}</span>
             </button>
-          ) : (
-            <a href="/" onClick={go} className="phone-menu-signin">
-              {t.header.signIn}
-            </a>
           )}
           <div className="phone-menu-footer">
             <ul className="social" aria-label={t.footer.social}>

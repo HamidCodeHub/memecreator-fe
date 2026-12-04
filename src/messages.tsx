@@ -63,6 +63,10 @@ export const en = {
   },
   footer: {
     tagline: 'Type anything, get six memes.',
+    links: 'Site links',
+    about: 'About',
+    how: 'How it works',
+    faq: 'FAQ',
     legal: 'Legal',
     social: 'Memes for Laughs on social media',
     on: (network: string) => `Memes for Laughs on ${network}`,
@@ -75,11 +79,7 @@ export const en = {
     serverDown: 'Can’t reach the Memes for Laughs server. Check that it is running, then reload the page.',
   },
   signIn: {
-    artTop: 'Type anything',
-    artBottom: 'Get six memes',
-    title: 'Turn one line into six memes',
-    lede: 'Write what’s on your mind — a topic, a situation, a feeling. Memes for Laughs picks six templates and writes the captions.',
-    start: 'Sign in to start',
+    title: 'Sign in',
     continueWith: (provider: string) => `Continue with ${provider}`,
     notSetUp: 'Not set up yet',
     orEmail: 'or with your email',
@@ -167,6 +167,22 @@ export const en = {
     hourlyLimit: 'You’ve reached the hourly limit. Try again later.',
     badTopic: 'That topic can’t be used. Try different words.',
     failed: 'Something went wrong while making your memes. Try again.',
+    stepsLabel: 'Progress',
+    stepWrite: 'Writing jokes',
+    stepDraw: 'Drawing',
+    stepDone: 'Done',
+    stepQueued: 'Waiting for a free spot: lots of people are making memes right now.',
+    stepDrawing: (done: number, total: number) => `Drawing your memes: ${done} of ${total}.`,
+    stepSaving: 'Almost there…',
+    elapsed: (seconds: number) => `${seconds} s`,
+    canLeave: 'You can leave or reload this page: your memes keep being made and will be here when you come back.',
+    alreadyRunning: (topic: string) =>
+      topic
+        ? `You’re already making memes about “${topic}”. Here they come; then you can make the next set.`
+        : 'You’re already making a set of memes. Here they come; then you can make the next set.',
+    madeWhileAway: 'Here are the memes you made while you were away.',
+    busy: 'Lots of people are making memes right now. Please try again in a minute.',
+    restarted: 'The server restarted while your memes were being made. It didn’t count: please try again.',
   },
   picker: {
     label: 'Template',
@@ -210,6 +226,10 @@ export const en = {
     copyPrompt: 'Copy this link:',
     instagramHint: 'Save the image, then post it from the app',
     public: 'Anyone with the link can see this meme.',
+    gallery: 'Show it in the public gallery',
+    galleryWaiting: 'It appears there once we’ve checked it.',
+    galleryShown: 'It’s in the gallery.',
+    galleryFailed: 'Couldn’t change that. Try again.',
   },
   edit: {
     title: 'Edit the words',
@@ -408,6 +428,10 @@ export const it: Messages = {
   },
   footer: {
     tagline: 'Scrivi qualsiasi cosa, ricevi sei meme.',
+    links: 'Link del sito',
+    about: 'Chi siamo',
+    how: 'Come funziona',
+    faq: 'Domande',
     legal: 'Note legali',
     social: 'Memes for Laughs sui social',
     on: (network: string) => `Memes for Laughs su ${network}`,
@@ -420,11 +444,7 @@ export const it: Messages = {
     serverDown: 'Impossibile raggiungere il server di Memes for Laughs. Controlla che sia attivo, poi ricarica la pagina.',
   },
   signIn: {
-    artTop: 'Scrivi qualsiasi cosa',
-    artBottom: 'Ricevi sei meme',
-    title: 'Da una frase, sei meme',
-    lede: 'Scrivi quello che ti passa per la testa: un argomento, una situazione, uno stato d’animo. Memes for Laughs sceglie sei template e scrive le didascalie.',
-    start: 'Accedi per iniziare',
+    title: 'Accedi',
     continueWith: (provider: string) => `Continua con ${provider}`,
     notSetUp: 'Non ancora configurato',
     orEmail: 'oppure con la tua email',
@@ -517,6 +537,23 @@ export const it: Messages = {
     hourlyLimit: 'Hai raggiunto il limite orario. Riprova più tardi.',
     badTopic: 'Questo argomento non si può usare. Prova con altre parole.',
     failed: 'Qualcosa è andato storto durante la creazione dei meme. Riprova.',
+    stepsLabel: 'Avanzamento',
+    stepWrite: 'Scrivo le battute',
+    stepDraw: 'Disegno',
+    stepDone: 'Fatto',
+    stepQueued: 'In attesa di un posto libero: tante persone stanno creando meme in questo momento.',
+    stepDrawing: (done: number, total: number) => `Disegno i tuoi meme: ${done} di ${total}.`,
+    stepSaving: 'Quasi fatto…',
+    elapsed: (seconds: number) => `${seconds} s`,
+    canLeave:
+      'Puoi lasciare o ricaricare la pagina: i tuoi meme continuano a essere creati e li troverai qui quando torni.',
+    alreadyRunning: (topic: string) =>
+      topic
+        ? `Stai già creando dei meme su “${topic}”. Eccoli in arrivo; poi potrai creare il prossimo set.`
+        : 'Stai già creando un set di meme. Eccoli in arrivo; poi potrai creare il prossimo set.',
+    madeWhileAway: 'Ecco i meme che hai creato mentre eri via.',
+    busy: 'Tante persone stanno creando meme in questo momento. Riprova tra un minuto.',
+    restarted: 'Il server si è riavviato mentre creavamo i tuoi meme. La richiesta non è stata conteggiata: riprova.',
   },
   picker: {
     label: 'Template',
@@ -560,6 +597,10 @@ export const it: Messages = {
     copyPrompt: 'Copia questo link:',
     instagramHint: 'Salva l’immagine, poi pubblicala dall’app',
     public: 'Chiunque abbia il link può vedere questo meme.',
+    gallery: 'Mostralo nella galleria pubblica',
+    galleryWaiting: 'Compare lì dopo che l’abbiamo controllato.',
+    galleryShown: 'È nella galleria.',
+    galleryFailed: 'Non è stato possibile cambiarlo. Riprova.',
   },
   edit: {
     title: 'Modifica il testo',

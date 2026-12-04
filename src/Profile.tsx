@@ -6,7 +6,7 @@ import { useFavorites } from './favorites'
 import { useI18n } from './i18n'
 import { MemeCard, memeFileName } from './MemeCard'
 import { usePlan } from './plan'
-import { followLink } from './router'
+import { appHref, followLink } from './router'
 import { Avatar } from './Avatar'
 
 export function Profile({
@@ -48,7 +48,7 @@ export function Profile({
                 {plan.plan === 'PREMIUM' ? p.premiumPlan : p.freePlan}
                 {plan.remainingToday !== null && ` · ${p.leftToday(plan.remainingToday, plan.promptsPerDay)}`}
                 {' · '}
-                <a href="/premium" onClick={followLink}>
+                <a href={appHref('/premium')} onClick={followLink}>
                   {plan.plan === 'PREMIUM' ? p.yourPlan : p.aboutPremium}
                 </a>
               </span>
@@ -74,7 +74,7 @@ export function Profile({
         {shown && shown.length === 0 && (
           <div className="empty-state">
             <p>{p.noFavorites}</p>
-            <a href="/" className="primary as-link" onClick={followLink}>
+            <a href={appHref('/')} className="primary as-link" onClick={followLink}>
               {t.header.makeMemes}
             </a>
           </div>

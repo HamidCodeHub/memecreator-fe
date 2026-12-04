@@ -1,7 +1,7 @@
 import { Check, Download, Globe, Link2, Share2 } from 'lucide-react'
 import { siFacebook, siInstagram, siTelegram, siWhatsapp, siX, type SimpleIcon } from 'simple-icons'
 import { useEffect, useId, useRef, useState } from 'react'
-import { shareMeme, type Meme, type Share } from './api'
+import { setShareInGallery, shareMeme, type Meme, type Share } from './api'
 import { serverText } from './errors'
 import { useI18n } from './i18n'
 
@@ -24,6 +24,8 @@ export function ShareMenu({ meme, fileName }: { meme: Meme; fileName: string }) 
   const [state, setState] = useState<State>({ kind: 'closed' })
   const [copied, setCopied] = useState(false)
   const [share, setShare] = useState<Share | null>(null)
+  const [galleryBusy, setGalleryBusy] = useState(false)
+  const [galleryError, setGalleryError] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const menuId = useId()
@@ -93,6 +95,21 @@ export function ShareMenu({ meme, fileName }: { meme: Meme; fileName: string }) 
       setState({ kind: 'closed' })
     } catch {
       /* closed the share sheet */
+    }
+  }
+
+  /** The "show it in the public gallery" box: the owner's choice; an admin approves before it appears. */
+  async function toggleGallery(s: Share, inGallery: boolean) {
+    setGalleryBusy(true)
+    setGalleryError(false)
+    try {
+      const updated = await setShareInGallery(s.token, inGallery)
+      setShare(updated)
+      setState((st) => (st.kind === 'ready' ? { ...st, share: updated } : st))
+    } catch {
+      setGalleryError(true)
+    } finally {
+      setGalleryBusy(false)
     }
   }
 
@@ -177,6 +194,25 @@ export function ShareMenu({ meme, fileName }: { meme: Meme; fileName: string }) 
               <p className="share-note">
                 <Globe size={14} aria-hidden="true" /> {t.share.public}
               </p>
+              <label className="share-gallery">
+                <input
+                  type="checkbox"
+                  checked={state.share.inGallery}
+                  disabled={galleryBusy}
+                  onChange={(e) => toggleGallery(state.share, e.target.checked)}
+                />
+                <span>
+                  {t.share.gallery}
+                  {state.share.inGallery && (
+                    <small>{state.share.approved ? t.share.galleryShown : t.share.galleryWaiting}</small>
+                  )}
+                </span>
+              </label>
+              {galleryError && (
+                <p className="share-status share-error" role="alert">
+                  {t.share.galleryFailed}
+                </p>
+              )}
             </>
           )}
         </div>

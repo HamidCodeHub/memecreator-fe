@@ -1,22 +1,26 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
   ApiError,
+  fetchActiveSet,
   fetchRequestedSet,
+  isMemeSet,
   makeMemes,
   makePhotoMemes,
   newRequestId,
+  type JobView,
   type MemeSet,
   type TemplateCard,
 } from './api'
 import { CaptionFrame } from './CaptionFrame'
 import { MemeCard, memeFileName } from './MemeCard'
 import { PhotoAttach, PhotoPreview, photoProblem } from './PhotoAttach'
+import { SetProgress, type Progress } from './SetProgress'
 import { TemplatePicker } from './TemplatePicker'
 import { serverText } from './errors'
 import { resetWhen, useI18n, type Lang } from './i18n'
 import type { Messages } from './messages'
 import { planChanged, usePlan } from './plan'
-import { followLink } from './router'
+import { appHref, followLink } from './router'
 
 /** Languages the captions can be written in (each in its own language) */
 const CAPTION_LANGUAGES = [
@@ -30,19 +34,38 @@ const SET_SIZE = 6
 
 type State =
   | { kind: 'idle' }
-  | { kind: 'loading'; topic: string }
-  | { kind: 'done'; set: MemeSet }
+  | {
+      kind: 'loading'
+      topic: string
+      /** a set from a photo */
+      photo: boolean
+      /** the template all memes use, if one was picked */
+      template: string | null
+      /** what the server last said; null until it says something */
+      progress: Progress | null
+      /** the person asked for a new set while this one was still being made */
+      already: boolean
+      startedAt: number
+    }
+  | { kind: 'done'; set: MemeSet; away?: boolean }
   | { kind: 'error'; message: string }
 
+
 /**
- * The set being made, kept in sessionStorage: a phone that switches apps while the memes are made often loses the
- * answer (the page is suspended, or reloaded when it comes back), but the set is made and counted all the same.
- * With the id the page asks the server for that set instead of the person spending another prompt.
+ * The set being made, kept in sessionStorage: the server makes it in the background, so a reloaded page (or a
+ * phone coming back from another app) picks it up again by its id instead of the person spending another prompt.
  */
-type Pending = { id: string; topic: string; startedAt: number }
+type Pending = {
+  id: string
+  topic: string
+  startedAt: number
+  photo?: boolean
+  /** the picked template's name, for the progress text */
+  template?: string | null
+}
 
 const PENDING_KEY = 'mfl.pendingSet'
-/** The server forgets requests after 30 minutes */
+/** The server keeps requests in memory for 30 minutes (then in its database for a day) */
 const PENDING_MAX_AGE = 25 * 60_000
 /** Just after sending, the server may not have the request yet: a "don't know it" is asked again */
 const PENDING_YOUNG = 15_000
@@ -87,9 +110,15 @@ function whenVisible(): Promise<void> {
   })
 }
 
+/** A tile stands for a meme that's already drawn (while the rest are still being drawn). */
+const isDrawn = (p: Progress | null, i: number) =>
+  p !== null && ((p.step === 'DRAWING' && i < p.done) || p.step === 'SAVING')
+
 function errorMessage(e: unknown, t: Messages, lang: Lang, photo: boolean): string {
   if (e instanceof ApiError) {
     if (e.status === 429) return serverText(e, lang, t.generator.hourlyLimit)
+    if (e.code === 'BUSY') return t.generator.busy
+    if (e.code === 'RESTARTED') return t.generator.restarted
     if (e.status === 413) return t.photo.tooBig
     if (e.status === 400) return serverText(e, lang, photo ? t.photo.notPhoto : t.generator.badTopic)
     if (e.status === 502 || e.status === 503) return t.common.aiUnavailable
@@ -99,11 +128,14 @@ function errorMessage(e: unknown, t: Messages, lang: Lang, photo: boolean): stri
 }
 
 export function Generator({
+  initialTopic,
   onSignedOut,
   onTermsNeeded,
   template,
   onTemplateChange,
 }: {
+  /** A topic the visitor typed on the public website before signing in */
+  initialTopic?: string
   onSignedOut: () => void
   /** The backend says the current terms aren't accepted (they changed): show the terms again */
   onTermsNeeded: () => void
@@ -112,7 +144,7 @@ export function Generator({
   onTemplateChange: (t: TemplateCard | null) => void
 }) {
   const { t, lang, locale, captionLanguage } = useI18n()
-  const [topic, setTopic] = useState('')
+  const [topic, setTopic] = useState(initialTopic ?? '')
   // The captions are in the site's language unless the person picks another one (until the site language changes)
   const [language, setLanguage] = useState(captionLanguage)
   useEffect(() => setLanguage(captionLanguage), [captionLanguage])
@@ -135,16 +167,16 @@ export function Generator({
 
   /** id of the set this page is waiting for; null when none (or after leaving the page) */
   const activeRef = useRef<string | null>(null)
-  /** a POST from this page is still waiting for its answer */
-  const postingRef = useRef(false)
-  /** id of the set being asked for with fetchRequestedSet (one loop at a time) */
-  const recoveringRef = useRef<string | null>(null)
+  /** id of the set being followed with fetchRequestedSet (one loop at a time) */
+  const followingRef = useRef<string | null>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
 
-  function finish(id: string, set: MemeSet) {
+  function finish(id: string, set: MemeSet, away = false) {
     if (activeRef.current !== id) return
     activeRef.current = null
     savePending(null)
-    setState({ kind: 'done', set })
+    setState({ kind: 'done', set, away })
     planChanged()
     requestAnimationFrame(() => resultsRef.current?.focus())
   }
@@ -173,61 +205,116 @@ export function Generator({
   const failRef = useRef(fail)
   failRef.current = fail
 
-  /** Gets the set by its id from the server (without making a new one), while the page is on screen. */
-  async function recover(p: Pending) {
-    if (recoveringRef.current === p.id) return
-    recoveringRef.current = p.id
+  /** Shows what the server last said about the set this page is waiting for. */
+  function showProgress(id: string, view: JobView) {
+    if (activeRef.current !== id) return
+    setState((st) =>
+      st.kind === 'loading' ? { ...st, progress: { step: view.step, done: view.done, total: view.total } } : st,
+    )
+  }
+
+  /** Shows the wait for a set: this page's (just sent), or one found in storage or on the server. */
+  function startWaiting(p: Pending, opts: { already?: boolean; view?: JobView } = {}) {
+    activeRef.current = p.id
+    savePending(p)
+    setState({
+      kind: 'loading',
+      topic: p.topic,
+      photo: p.photo ?? false,
+      template: p.template ?? null,
+      progress: opts.view ? { step: opts.view.step, done: opts.view.done, total: opts.view.total } : null,
+      already: opts.already ?? false,
+      startedAt: p.startedAt,
+    })
+  }
+
+  /** Starts waiting for a set the server is already making, and follows it. */
+  function adopt(p: Pending, opts: { already?: boolean; view?: JobView } = {}) {
+    startWaiting(p, opts)
+    void follow(p, opts.view?.version ?? 0)
+  }
+  const adoptRef = useRef(adopt)
+  adoptRef.current = adopt
+
+  /**
+   * Follows the set by its id (never makes a new one) while the page is on screen: each answer is news (progress)
+   * or the end. The server holds each request up to 20 s until something changes.
+   */
+  async function follow(p: Pending, since: number) {
+    if (followingRef.current === p.id) return
+    followingRef.current = p.id
+    let version = since
     try {
       let offline = 0
       while (activeRef.current === p.id) {
         await whenVisible()
         if (activeRef.current !== p.id) return
-        let found: MemeSet | 'running' | null
+        let found: MemeSet | JobView | null
         try {
-          found = await fetchRequestedSet(p.id) // waits up to 20 s on the server while the set is being made
+          found = await fetchRequestedSet(p.id, version)
         } catch (err) {
           if (answerLost(err) && ++offline < 20) {
             await sleep(3000)
             continue
           }
-          failRef.current(p.id, err, false)
+          failRef.current(p.id, err, p.photo ?? false) // e.g. 503 AI_UNAVAILABLE: it didn't count
           return
         }
         offline = 0
-        if (found === 'running') continue
-        if (found) {
+        if (found === null) {
+          // The server doesn't know the request
+          if (Date.now() - p.startedAt < PENDING_YOUNG) {
+            await sleep(3000) // it may not have arrived yet
+            continue
+          }
+          failRef.current(p.id, undefined, p.photo ?? false) // never made, so not counted
+          return
+        }
+        if (isMemeSet(found)) {
           finish(p.id, found)
           return
         }
-        // The server doesn't know the request
-        if (postingRef.current) return // this page's POST is still out: its answer will come
-        if (Date.now() - p.startedAt < PENDING_YOUNG) {
-          await sleep(3000) // it may not have arrived yet
-          continue
-        }
-        failRef.current(p.id, undefined, false) // never made, so not counted
-        return
+        version = found.version
+        showProgress(p.id, found)
       }
     } finally {
-      if (recoveringRef.current === p.id) recoveringRef.current = null
+      if (followingRef.current === p.id) followingRef.current = null
     }
   }
-  const recoverRef = useRef(recover)
-  recoverRef.current = recover
+  const followRef = useRef(follow)
+  followRef.current = follow
 
   useEffect(() => {
-    // Back on a page that was reloaded (or left) while a set was being made: get that set
+    // Back on a page that was reloaded (or left) while a set was being made: follow that set
     const p = loadPending()
     if (p) {
-      activeRef.current = p.id
-      setState({ kind: 'loading', topic: p.topic })
-      void recoverRef.current(p)
+      adoptRef.current(p)
+      setTopic((current) => current || p.topic) // the box shows what the memes are about
+    } else {
+      // A set being made in another tab or on another device, or one that finished while no page was open
+      fetchActiveSet()
+        .then((view) => {
+          if (!view || activeRef.current !== null || stateRef.current.kind !== 'idle') return
+          if (view.status === 'DONE' && view.set) {
+            setState({ kind: 'done', set: view.set, away: true })
+            planChanged()
+          } else if (view.status === 'QUEUED' || view.status === 'RUNNING') {
+            setTopic((current) => current || (view.topic ?? ''))
+            adoptRef.current(
+              { id: view.requestId, topic: view.topic ?? '', startedAt: Date.now(), photo: view.kind === 'PHOTO' },
+              { view },
+            )
+          }
+        })
+        .catch(() => {
+          /* nothing to pick up (or signed out: the plan request handles that) */
+        })
     }
     // Back from another app while waiting: the answer may never come through the suspended request
     const onVisible = () => {
       const id = activeRef.current
       const pending = loadPending()
-      if (document.visibilityState === 'visible' && id && pending?.id === id) void recoverRef.current(pending)
+      if (document.visibilityState === 'visible' && id && pending?.id === id) void followRef.current(pending, 0)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
@@ -239,27 +326,47 @@ export function Generator({
   async function submit(e?: FormEvent) {
     e?.preventDefault()
     if ((!trimmed && !photo) || loading || outOfPrompts) return
-    const pending: Pending = { id: newRequestId(), topic: trimmed, startedAt: Date.now() }
     const wasPhoto = photo !== null
-    activeRef.current = pending.id
-    savePending(pending)
-    setState({ kind: 'loading', topic: trimmed })
-    postingRef.current = true
+    const pending: Pending = {
+      id: newRequestId(),
+      topic: trimmed,
+      startedAt: Date.now(),
+      photo: wasPhoto,
+      template: wasPhoto ? null : (template?.name ?? null),
+    }
+    startWaiting(pending)
+    let answer: JobView | MemeSet
     try {
-      const set = photo
+      answer = photo
         ? await makePhotoMemes(photo, trimmed, language, pending.id)
         : await makeMemes(trimmed, language, template?.id ?? null, pending.id)
-      finish(pending.id, set)
     } catch (err) {
-      postingRef.current = false
       if (answerLost(err)) {
-        void recover(pending) // the set may be made and counted: get it instead of losing the prompt
+        void follow(pending, 0) // the set may be queued and counted: follow it instead of losing the prompt
         return
       }
       fail(pending.id, err, wasPhoto)
-    } finally {
-      postingRef.current = false
+      return
     }
+    if (activeRef.current !== pending.id) return
+    if (isMemeSet(answer)) {
+      finish(pending.id, answer) // an older server answers with the set itself
+      return
+    }
+    if (answer.alreadyRunning) {
+      // This account is already making a set (another tab or device): show that one, no new prompt was used
+      adopt(
+        { id: answer.requestId, topic: answer.topic ?? '', startedAt: Date.now(), photo: answer.kind === 'PHOTO' },
+        { already: true, view: answer },
+      )
+      return
+    }
+    if (answer.status === 'DONE' && answer.set) {
+      finish(pending.id, answer.set)
+      return
+    }
+    showProgress(pending.id, answer)
+    void follow(pending, answer.version)
   }
 
   function pickExample(text: string) {
@@ -350,7 +457,7 @@ export function Generator({
           <p className="prompts-left">
             {t.generator.promptsLeft(promptsLeft, plan.promptsPerDay)}{' '}
             {plan.plan === 'FREE' && (
-              <a href="/premium" onClick={followLink}>
+              <a href={appHref('/premium')} onClick={followLink}>
                 {t.generator.needMore}
               </a>
             )}
@@ -369,13 +476,18 @@ export function Generator({
         )}
       </form>
 
-      <p className={`status${state.kind === 'done' ? ' sr-only' : ''}`} role="status" aria-live="polite">
-        {loading &&
-          (photo
-            ? t.generator.loadingPhoto
-            : template
-              ? t.generator.loadingTemplate(template.name)
-              : t.generator.loadingAny)}
+      {state.kind === 'loading' && (
+        <SetProgress
+          progress={state.progress}
+          photo={state.photo}
+          template={state.template}
+          startedAt={state.startedAt}
+          already={state.already}
+          topic={state.topic}
+        />
+      )}
+
+      <p className={`status${state.kind !== 'idle' && state.kind !== 'error' ? ' sr-only' : ''}`} role="status" aria-live="polite">
         {state.kind === 'done' && t.generator.ready(state.set.memes.length)}
       </p>
 
@@ -395,7 +507,7 @@ export function Generator({
             {plan.plan === 'FREE' && ` ${t.generator.premiumMore}`}
           </p>
           {plan.plan === 'FREE' && (
-            <a href="/premium" className="primary as-link" onClick={followLink}>
+            <a href={appHref('/premium')} className="primary as-link" onClick={followLink}>
               {t.generator.seePremium}
             </a>
           )}
@@ -413,10 +525,14 @@ export function Generator({
         />
       )}
 
-      {loading && (
+      {state.kind === 'loading' && (
         <section className="grid" aria-label={t.generator.onTheWay} aria-busy="true">
-          {Array.from({ length: SET_SIZE }, (_, i) => (
-            <div key={i} className="tile tile-pending" style={{ animationDelay: `${i * 120}ms` }} />
+          {Array.from({ length: state.progress?.total || SET_SIZE }, (_, i) => (
+            <div
+              key={i}
+              className={`tile tile-pending${isDrawn(state.progress, i) ? ' tile-drawn' : ''}`}
+              style={{ animationDelay: `${i * 120}ms` }}
+            />
           ))}
         </section>
       )}
@@ -426,6 +542,7 @@ export function Generator({
           <h2 id="results-title" className="results-title">
             {state.set.topic ? t.generator.resultsAbout(state.set.topic) : t.generator.resultsPhoto}
           </h2>
+          {state.away && <p className="results-note">{t.generator.madeWhileAway}</p>}
           {state.set.memes.length < SET_SIZE && (
             <p className="results-note">
               {t.generator.partial(state.set.memes.length, SET_SIZE)}

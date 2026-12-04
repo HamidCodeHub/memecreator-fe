@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, confirmEmail, fetchMe, signOut, type TemplateCard, type User } from './api'
+import { ApiError, confirmEmail, fetchMe, fetchTemplates, signOut, type TemplateCard, type User } from './api'
 import { Contact } from './Contact'
 import { FavoritesProvider } from './favorites'
 import { Generator } from './Generator'
-import { useI18n } from './i18n'
+import { useI18n, type Lang } from './i18n'
+import { LaughLoader } from './LaughLoader'
 import { Premium } from './Premium'
 import { Profile } from './Profile'
 import { ResetPassword } from './ResetPassword'
@@ -16,23 +17,66 @@ import { Templates } from './Templates'
 
 type EmailLink = { kind: 'verify' | 'reset'; token: string }
 
-/** Reads ?login=failed, ?verify=… and ?reset=… once, then removes them from the address bar. */
-function readUrl(): { loginFailed: boolean; link: EmailLink | null } {
+/**
+ * What a visitor asked for on the public website ("Make this meme" on a template page, the topic box on the home
+ * page): /app/?topic=…&template=…. Kept in sessionStorage until the generator shows, so it survives signing in
+ * (Google and Facebook leave the page and come back to /app/ without the query).
+ */
+type Intent = { topic: string; template: string | null }
+const INTENT_KEY = 'mfl.intent'
+
+function saveIntent(i: Intent) {
+  try {
+    sessionStorage.setItem(INTENT_KEY, JSON.stringify(i))
+  } catch {
+    /* storage off: the topic is lost if signing in leaves the page */
+  }
+}
+
+function loadIntent(): Intent | null {
+  try {
+    const i = JSON.parse(sessionStorage.getItem(INTENT_KEY) ?? 'null') as Intent | null
+    if (i && typeof i.topic === 'string') return { topic: i.topic.slice(0, 300), template: i.template ?? null }
+  } catch {
+    /* nothing usable */
+  }
+  return null
+}
+
+function clearIntent() {
+  try {
+    sessionStorage.removeItem(INTENT_KEY)
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+/**
+ * Reads ?login=failed, ?verify=…, ?reset=…, and ?topic=…&template=…&lang=… from the public pages once, then removes
+ * them from the address bar.
+ */
+function readUrl(): { loginFailed: boolean; link: EmailLink | null; lang: Lang | null } {
   const params = new URLSearchParams(window.location.search)
   const loginFailed = params.has('login')
   const verify = params.get('verify')
   const reset = params.get('reset')
-  if (loginFailed || verify || reset) {
-    ;['login', 'verify', 'reset'].forEach((p) => params.delete(p))
+  const topic = params.get('topic')
+  const template = params.get('template')
+  const langParam = params.get('lang')
+  const lang: Lang | null = langParam === 'it' || langParam === 'en' ? langParam : null
+  if (topic !== null || template) saveIntent({ topic: (topic ?? '').trim(), template: template || null })
+  const names = ['login', 'verify', 'reset', 'topic', 'template', 'lang']
+  if (names.some((p) => params.has(p))) {
+    names.forEach((p) => params.delete(p))
     const query = params.toString()
     window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''))
   }
   const link: EmailLink | null = verify ? { kind: 'verify', token: verify } : reset ? { kind: 'reset', token: reset } : null
-  return { loginFailed, link }
+  return { loginFailed, link, lang }
 }
 
 export function App() {
-  const { t, lang } = useI18n()
+  const { t, lang, setLang } = useI18n()
   // undefined = still checking the session
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [start] = useState(readUrl)
@@ -45,6 +89,30 @@ export function App() {
   const signedOut = useCallback(() => setUser(null), [])
   /** The template picked for the next memes (in the generator, or "Use this template" on the templates page) */
   const [template, setTemplate] = useState<TemplateCard | null>(null)
+  /** A topic / template the visitor chose on the public website, waiting for the generator */
+  const [intent] = useState(loadIntent)
+
+  // The public page's language (/it/... links carry lang=it)
+  useEffect(() => {
+    if (start.lang) setLang(start.lang)
+  }, [start, setLang])
+
+  // Once the generator can show: fill in the visitor's template (the topic goes in through initialTopic)
+  const ready = !!user && user.termsAccepted
+  useEffect(() => {
+    if (!ready || !intent) return
+    clearIntent()
+    if (intent.template) {
+      fetchTemplates()
+        .then((all) => {
+          const picked = all.find((t) => t.id === intent.template)
+          if (picked) setTemplate(picked)
+        })
+        .catch(() => {
+          /* the AI picks the templates instead */
+        })
+    }
+  }, [ready, intent])
 
   useEffect(() => {
     const verifyToken = start.link?.kind === 'verify' ? start.link.token : null
@@ -93,7 +161,12 @@ export function App() {
   }
 
   if (user === undefined) {
-    return <div className="boot" aria-busy="true" aria-label={t.app.loading} />
+    return (
+      <div className="boot" role="status" aria-busy="true">
+        <LaughLoader />
+        <span className="sr-only">{t.app.loading}</span>
+      </div>
+    )
   }
 
   let page
@@ -120,6 +193,7 @@ export function App() {
         {/* Kept mounted on the other pages, so the last memes are still there on the way back */}
         <div hidden={path === '/profile' || path === '/templates' || path === '/premium'}>
           <Generator
+            initialTopic={intent?.topic}
             onSignedOut={signedOut}
             onTermsNeeded={termsNeeded}
             template={template}

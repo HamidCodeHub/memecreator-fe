@@ -12,12 +12,15 @@ You need Node.js 22 (Vite 8 needs 20.19 or newer), and the backend running on po
 
 ```bash
 npm install        # first time, and after package.json changes
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173 (public site), the app at http://localhost:5173/app/
 ```
 
-Open the site at `http://localhost:5173`, not at 8081. The dev server forwards `/api`, `/oauth2`, `/login`,
-`/generated` and `/s/` to `http://localhost:8081` (`vite.config.ts`), so the browser sees one site: the session
-cookie works and Google/Facebook send people back to port 5173.
+Open the site at `http://localhost:5173`, not at 8081. The app is served under `/app/` (Vite `base`): the public,
+indexed website at the root (`/`, `/meme-templates`, `/gallery`, `/it/...`) is rendered by the backend. The dev server
+forwards every path outside `/app/` to `http://localhost:8081` (`vite.config.ts`), so the browser sees one site: the
+session cookie works and Google/Facebook send people back to port 5173. The legal pages in `public/` keep their root
+addresses (`/terms.html`...). The public pages send visitors to `/app/?topic=…&template=…&lang=…`; the app keeps
+that through sign-in and fills in the generator.
 
 ## Build
 
@@ -32,7 +35,7 @@ which forwards the same paths to Spring Boot. See the "Deploying Memes for Laugh
 
 | Path | What |
 |---|---|
-| `src/App.tsx`, `src/router.ts` | pages and the tiny router: `/`, `/profile`, `/templates`, `/contact`, `/premium` |
+| `src/App.tsx`, `src/router.ts` | pages and the tiny router: `/app/`, `/app/profile`, `/app/templates`, `/app/contact`, `/app/premium` (code uses the paths without `/app`; `appHref` adds it) |
 | `src/Generator.tsx` | the meme maker: topic, template picker, photo upload, results, daily prompts left |
 | `src/MemeCard.tsx`, `src/EditMeme.tsx`, `src/ShareMenu.tsx` | one meme: download, favorite, share, edit the words |
 | `src/Profile.tsx`, `src/ApiKeysPanel.tsx`, `src/DeleteAccount.tsx` | profile: plan, favorites, API keys, delete account |

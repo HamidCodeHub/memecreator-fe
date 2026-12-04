@@ -48,6 +48,10 @@ export type Share = {
   /** public page to post: shows a preview on Facebook, X, WhatsApp... */
   pageUrl: string
   imageUrl: string
+  /** the owner asked to show it in the public gallery */
+  inGallery: boolean
+  /** an admin approved it: it is in the gallery now */
+  approved: boolean
 }
 
 export type ApiKey = {
@@ -151,12 +155,17 @@ export const fetchPlan = () => request<PlanInfo>('/api/web/plan')
 /** Fired after each set and on the daily limit, so every page showing the plan can refresh it. */
 export const PLAN_CHANGED = 'memecreator:plan-changed'
 
-/** @param template a template id: all memes use it; null lets the AI pick the templates */
 /** Header with the page's id for one meme-set request: sent again, the server gives back the same set. */
 const REQUEST_HEADER = 'X-Meme-Request'
 
-const requestHeaders = (requestId?: string): HeadersInit | undefined =>
-  requestId ? { [REQUEST_HEADER]: requestId } : undefined
+/**
+ * Sets are made in the background: with this header POST /memes and /photo-memes answer at once (202) with the
+ * request, and the page follows it with fetchRequestedSet.
+ */
+const ASYNC = { Prefer: 'respond-async' }
+
+const requestHeaders = (requestId?: string): HeadersInit =>
+  requestId ? { ...ASYNC, [REQUEST_HEADER]: requestId } : ASYNC
 
 /** A new id for one meme-set request. */
 export function newRequestId(): string {
@@ -165,27 +174,64 @@ export function newRequestId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** What the server is doing with a set: waiting for a worker, the AI writing, drawing (done of total), saving. */
+export type JobStep = 'QUEUED' | 'WRITING' | 'DRAWING' | 'SAVING'
+
+/** A meme-set request as the server sees it. */
+export type JobView = {
+  requestId: string
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'
+  kind: 'TOPIC' | 'PHOTO'
+  /** null: a photo without a topic */
+  topic: string | null
+  step: JobStep
+  done: number
+  total: number
+  /** goes up with every change: pass it to fetchRequestedSet to wait for the next one */
+  version: number
+  /** this account was already making this set (another tab or device): the page shows it instead of a new one */
+  alreadyRunning: boolean
+  /** the memes, when DONE */
+  set?: MemeSet
+}
+
+/** True for a set, false for a request still being made. */
+export const isMemeSet = (r: MemeSet | JobView): r is MemeSet => 'memes' in r
+
+/**
+ * Asks for a set: the answer comes at once with the request (or, from an older server, the set itself).
+ * @param template a template id: all memes use it; null lets the AI pick the templates
+ */
 export const makeMemes = (topic: string, language: string, template: string | null = null, requestId?: string) =>
-  request<MemeSet>('/api/web/memes', {
+  request<JobView | MemeSet>('/api/web/memes', {
     method: 'POST',
     body: JSON.stringify({ topic, language, template }),
     headers: requestHeaders(requestId),
   })
 
 /**
- * The set a request with this id made, for a page that lost the answer (a phone that switched apps, a reloaded
- * tab). Never makes or counts a set. 'running' while it's still being made (the server waits up to 20 s first);
- * null when the server doesn't know the request: it never arrived, failed (not counted) or is too old.
+ * The set a request with this id made, or how far it got. Never makes or counts a set. The server waits up to 20 s
+ * for news: with `since` (the last version seen) until anything changes, without it until the set is done.
+ * Returns the set when done, the request while it's being made, null when the server doesn't know the request (it
+ * never arrived or is too old). A failed set throws its error (e.g. 503 AI_UNAVAILABLE), which didn't count.
  */
-export async function fetchRequestedSet(requestId: string): Promise<MemeSet | 'running' | null> {
+export async function fetchRequestedSet(requestId: string, since?: number): Promise<MemeSet | JobView | null> {
+  const query = since === undefined ? '' : `?since=${since}`
   try {
-    const r = await request<MemeSet | { status: 'RUNNING' }>(`/api/web/memes/requests/${encodeURIComponent(requestId)}`)
-    return 'memes' in r ? r : 'running'
+    const r = await request<MemeSet | JobView>(`/api/web/memes/requests/${encodeURIComponent(requestId)}${query}`)
+    return r
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
   }
 }
+
+/**
+ * For a page that just opened: the set this account is making now (another tab, a reload, another device), or one
+ * that finished while no page was open (status DONE, with the memes). null when there is none.
+ */
+export const fetchActiveSet = async (): Promise<JobView | null> =>
+  (await request<JobView | undefined>('/api/web/memes/active')) ?? null
 
 /** Memes from the user's own photo; without a topic the AI decides what's funny about it. */
 export function makePhotoMemes(photo: File, topic: string, language: string, requestId?: string) {
@@ -193,7 +239,11 @@ export function makePhotoMemes(photo: File, topic: string, language: string, req
   form.append('image', photo)
   if (topic) form.append('topic', topic)
   form.append('language', language)
-  return request<MemeSet>('/api/web/photo-memes', { method: 'POST', body: form, headers: requestHeaders(requestId) })
+  return request<JobView | MemeSet>('/api/web/photo-memes', {
+    method: 'POST',
+    body: form,
+    headers: requestHeaders(requestId),
+  })
 }
 
 export const signOut = () => request<void>('/api/web/logout', { method: 'POST' })
@@ -238,6 +288,13 @@ export const addFavorite = (m: Meme) => post<Favorite>('/api/web/favorites', mem
 export const removeFavorite = (id: number) => request<void>(`/api/web/favorites/${id}`, { method: 'DELETE' })
 
 export const shareMeme = (m: Meme) => post<Share>('/api/web/shares', memeBody(m))
+
+/** Show a shared meme in the public gallery (after an admin approves it), or take it out */
+export const setShareInGallery = (token: string, inGallery: boolean) =>
+  request<Share>(`/api/web/shares/${encodeURIComponent(token)}/gallery`, {
+    method: 'PUT',
+    body: JSON.stringify({ inGallery }),
+  })
 
 export const fetchApiKeys = () => request<ApiKeys>('/api/web/api-keys')
 

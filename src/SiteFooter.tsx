@@ -1,9 +1,10 @@
 import { useI18n } from './i18n'
 import { Logo } from './Logo'
-import { SOCIAL } from './site'
+import { PUBLIC_PAGES, SOCIAL } from './site'
 
 export function SiteFooter() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const pages = PUBLIC_PAGES[lang]
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -12,7 +13,10 @@ export function SiteFooter() {
           <span className="sr-only">Memes for Laughs</span>
           <span className="footer-tagline">{t.footer.tagline}</span>
         </p>
-        <nav className="footer-links" aria-label={t.footer.legal}>
+        <nav className="footer-links" aria-label={t.footer.links}>
+          <a href={pages.about}>{t.footer.about}</a>
+          <a href={pages.how}>{t.footer.how}</a>
+          <a href={pages.faq}>{t.footer.faq}</a>
           <a href="/terms.html">{t.common.termsOfUse}</a>
           <a href="/privacy.html">{t.common.privacyPolicy}</a>
           <a href="/data-deletion.html">{t.common.deleteYourData}</a>

@@ -22,6 +22,8 @@
   --placeholder: #8a91a0;
   /* text on the yellow marker: always dark */
   --on-marker: #1b1f2a;
+  /* the moving arc of the loading ring */
+  --loader-arc: #1b1f2a;
 
   --display: 'Anton', Impact, 'Arial Narrow Bold', sans-serif;
   --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
@@ -55,6 +57,7 @@
   --backdrop: #0f1218;
   --hover: #272c38;
   --placeholder: #7d8597;
+  --loader-arc: var(--marker);
 
   color-scheme: dark;
 }
@@ -208,7 +211,13 @@ textarea {
 }
 
 .boot {
+  display: grid;
+  place-items: center;
   min-height: 100vh;
+}
+
+.boot .laugh-loader {
+  padding: 0;
 }
 
 .primary {
@@ -247,20 +256,20 @@ textarea {
 
 /* ---------- sign-in ---------- */
 
+/* the sign-in page: just the ways to sign in, in one centered column */
 .signin {
   max-width: 1120px;
-  min-height: calc(100vh - 160px);
   margin: 0 auto;
   padding: 48px 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1fr);
-  gap: 64px;
-  align-items: center;
+  display: flex;
+  justify-content: center;
 }
 
 .signin-panel {
+  width: 100%;
   max-width: 440px;
 }
+
 
 .lede {
   margin: 12px 0 32px;
@@ -521,6 +530,166 @@ textarea {
   animation: pending 1.4s ease-in-out infinite;
 }
 
+/* A tile whose meme is already drawn, while the rest are still being drawn */
+.tile-drawn {
+  background:
+    radial-gradient(circle, rgb(27 31 42 / 0.12) 1px, transparent 1.7px) 0 0 / 9px 9px,
+    var(--marker);
+  animation: none;
+}
+
+/* ---------- loading mark (LaughLoader) ---------- */
+
+.laugh-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 0 0;
+}
+
+.laugh-loader-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+}
+
+.laugh-loader-ring {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--line);
+  border-top-color: var(--loader-arc);
+  border-radius: 50%;
+  animation: loader-spin 0.9s linear infinite;
+}
+
+.laugh-loader-icon {
+  width: 58px;
+  height: 58px;
+  overflow: visible;
+  animation: loader-laugh 0.8s ease-in-out infinite;
+}
+
+.laugh-loader-label {
+  font-family: var(--display);
+  font-size: var(--step-0);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+@keyframes loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loader-laugh {
+  0%,
+  100% {
+    transform: rotate(-4deg) scale(1);
+  }
+  50% {
+    transform: rotate(4deg) scale(1.06);
+  }
+}
+
+/* No wobble; the ring keeps turning slowly so it still reads as loading */
+@media (prefers-reduced-motion: reduce) {
+  .laugh-loader-icon {
+    animation: none;
+  }
+
+  .laugh-loader-ring {
+    animation-duration: 2.4s;
+  }
+}
+
+/* ---------- progress while a set is made ---------- */
+
+.set-progress {
+  margin: 18px 0 8px;
+  text-align: center;
+}
+
+.set-progress .notice {
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+.set-progress .laugh-loader {
+  padding: 10px 0 18px;
+}
+
+.progress-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+  color: var(--slate);
+}
+
+.progress-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.progress-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--frame);
+  border-radius: 50%;
+}
+
+.progress-steps .is-done .progress-dot {
+  background: var(--frame);
+}
+
+.progress-steps .is-current {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.progress-steps .is-current .progress-dot {
+  border-color: var(--ink);
+  background: var(--marker);
+  animation: pending 1.4s ease-in-out infinite;
+}
+
+.progress-count,
+.progress-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-status {
+  margin: 10px 2px 4px;
+}
+
+.progress-elapsed {
+  color: var(--placeholder);
+  white-space: nowrap;
+}
+
+.progress-hint {
+  margin: 0 2px 8px;
+  font-size: var(--step--1);
+  color: var(--slate);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-steps .is-current .progress-dot {
+    animation: none;
+  }
+}
+
 @keyframes arrive {
   from {
     opacity: 0;
@@ -538,14 +707,7 @@ textarea {
 
 @media (max-width: 900px) {
   .signin {
-    grid-template-columns: 1fr;
-    gap: 32px;
-    min-height: auto;
     padding-top: 28px;
-  }
-
-  .signin-panel {
-    max-width: none;
   }
 
   .frame-hero {
@@ -978,6 +1140,27 @@ a.account-link:hover {
   text-decoration: none;
 }
 
+/* Sign in (signed out only): dark, next to Contact us; the public website's header has the same */
+.signin-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-left: 6px;
+  padding: 0 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.signin-button:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--paper));
+}
+
 .contact-button:hover {
   background: color-mix(in srgb, var(--marker) 80%, #1b1f2a);
 }
@@ -1075,7 +1258,7 @@ a.account-link:hover {
 }
 
 .signin-title {
-  margin: 0;
+  margin: 0 0 24px;
   font-family: var(--display);
   font-weight: 400;
   font-size: var(--step-3);
@@ -1213,6 +1396,28 @@ a.account-link:hover {
   border-top: 1px solid var(--line);
   color: var(--slate);
   font-size: var(--step--1);
+}
+
+.share-gallery {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px 8px;
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.share-gallery input {
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+  flex: none;
+}
+
+.share-gallery small {
+  display: block;
+  color: var(--slate);
 }
 
 /* ---------- profile ---------- */
@@ -2311,6 +2516,17 @@ a.account-link:hover {
   height: 44px;
 }
 
+.phone-signin {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  justify-self: end;
+}
+
 .phone-avatar {
   display: grid;
   place-items: center;
@@ -2567,11 +2783,12 @@ html:has(.phone-menu[open]) {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 52px;
-  border: 2px solid var(--on-marker);
+  border: 2px solid var(--ink);
   border-radius: 14px;
-  background: var(--marker);
-  color: var(--on-marker);
+  background: var(--ink);
+  color: var(--paper);
   font-weight: 700;
   text-decoration: none;
 }
@@ -2608,5 +2825,27 @@ html:has(.phone-menu[open]) {
 
   .switch-thumb {
     transition: none;
+  }
+}
+
+/* Footer on phones: everything centered, one block under the other (the public website has the same rule) */
+@media (max-width: 720px) {
+  .site-footer-inner {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 20px;
+  }
+
+  .footer-brand {
+    justify-items: center;
+  }
+
+  .footer-links {
+    justify-content: center;
+  }
+
+  .social {
+    justify-content: center;
   }
 }

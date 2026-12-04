@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { fetchProviders, type Provider, type User } from './api'
-import { CaptionFrame } from './CaptionFrame'
 import { EmailAuth } from './EmailAuth'
 import { useI18n } from './i18n'
 
@@ -29,16 +28,12 @@ export function SignIn({ notice, onSignedIn }: { notice: Notice | null; onSigned
   }, [])
 
   return (
+    // Only the ways to sign in: what the site does is explained on the public pages (memesforlaughs.com/)
     <main className="signin">
-      <div className="signin-art">
-        <CaptionFrame top={t.signIn.artTop} bottom={t.signIn.artBottom} className="frame-hero" />
-      </div>
-
       <section className="signin-panel" aria-labelledby="signin-title">
         <h1 id="signin-title" className="signin-title">
           {t.signIn.title}
         </h1>
-        <p className="lede">{t.signIn.lede}</p>
 
         {notice && (
           <p className={`notice notice-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
@@ -46,7 +41,6 @@ export function SignIn({ notice, onSignedIn }: { notice: Notice | null; onSigned
           </p>
         )}
 
-        <h2 className="panel-title">{t.signIn.start}</h2>
         <div className="provider-list">
           {providers.map((p) =>
             p.configured ? (
