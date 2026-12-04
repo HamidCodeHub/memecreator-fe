@@ -49,8 +49,11 @@ which forwards the same paths to Spring Boot. See the "Deploying Memes for Laugh
 
 ## Languages
 
-The site is in English by default; the switch in the header (EN / IT) changes it, and the choice is remembered in
-`localStorage` (`lang`). The site name and the logo never change. The meme captions are written in the site's
+Until the visitor picks a language, the app follows the browser's preferred languages (`navigator.languages`): the
+first one the site has wins, e.g. `it-IT` → Italian, and anything else gets English. The switch in the header (EN / IT)
+changes it, and that choice is remembered in `localStorage` (`lang`) and always wins over the browser. A link from the
+public pages with `lang=…` counts as a choice. The public pages themselves don't redirect by language (`/` and `/it/`
+stay separate addresses, for search engines). The site name and the logo never change. The meme captions are written in the site's
 language unless the person picks another one under "Caption language".
 
 - Every text is in `src/messages.tsx`: `en` and `it`, with the same shape (TypeScript reports a missing text).

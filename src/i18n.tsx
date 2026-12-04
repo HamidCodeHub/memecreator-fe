@@ -1,5 +1,5 @@
-// The site's language. English unless the visitor picks another one; the choice is remembered (localStorage
-// "lang"). The language of the meme captions follows it by default (see Generator).
+// The site's language. Until the visitor picks one, it follows the browser's preferred languages (the first one we
+// support, e.g. "it-IT" → Italian), English otherwise; a pick is remembered (localStorage "lang") and always wins. The language of the meme captions follows it by default (see Generator).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { en, it, type Messages } from './messages'
 
@@ -24,14 +24,28 @@ function isLang(v: unknown): v is Lang {
   return LANGUAGES.some((l) => l.code === v)
 }
 
+/** The first of the browser's preferred languages that the site has, e.g. "it-IT" → "it". English otherwise. */
+function browserLang(): Lang {
+  try {
+    const prefs = navigator.languages?.length ? navigator.languages : [navigator.language]
+    for (const p of prefs) {
+      const code = p?.toLowerCase().split('-')[0]
+      if (isLang(code)) return code
+    }
+  } catch {
+    /* no navigator: English */
+  }
+  return 'en'
+}
+
 function savedLang(): Lang {
   try {
     const l = localStorage.getItem('lang')
     if (isLang(l)) return l
   } catch {
-    /* storage blocked: English */
+    /* storage blocked: the browser's language */
   }
-  return 'en'
+  return browserLang()
 }
 
 // For code outside React (api.ts): the language currently shown

@@ -16,6 +16,14 @@
         document.documentElement.dataset.theme = t
         // Language (see src/i18n.tsx)
         var l = localStorage.getItem('lang')
+        if (!l) {
+          // Not picked yet: the browser's first language the site has
+          var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']
+          for (var i = 0; i < ls.length && !l; i++) {
+            var c = String(ls[i]).toLowerCase().split('-')[0]
+            if (c === 'it' || c === 'en') l = c
+          }
+        }
         if (l === 'it') document.documentElement.lang = l
       } catch (e) {}
     </script>
